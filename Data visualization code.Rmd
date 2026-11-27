@@ -1,0 +1,822 @@
+---
+title: "Data visualization"
+author: "Makanga Ronald"
+output: 
+  prettydoc::html_pretty:
+   toc: true 
+   toc_depth: 3 
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE,message=FALSE,warning = FALSE)
+```
+
+```{r include=FALSE}
+pacman::p_load(tidyverse,rio,janitor,here)
+```
+
+
+
+# Plot different graph types using ggplot2
+
+## Import data to use in the visualization
+
+```{r}
+zam_merged3 <- import(here("Data", "zam_merged3.rds"))
+```
+
+## Plot two continuous data variables
+
+```{r code3}
+ggplot(data=zam_merged3,
+       mapping = aes(             # supply a mapping in the form of an aesthetic
+         x=ht,                    # which variable to map onto the x-axis
+         y=wt                     # which variable to map onto the y-axis
+       ))
+```
+
+```{r}
+ggplot(data=zam_merged3,
+       mapping = aes(x=ht,y=wt)) +
+  geom_point()
+```
+
+```{r}
+# Map sex variable to color aesthetic 
+ggplot(data=zam_merged3,
+       mapping = aes(x=ht,y=wt,color=sex)) +
+  geom_point()
+```
+
+
+```{r}
+# Map a continous variable age
+ggplot(data=zam_merged3,
+       aes(x=ht,y=wt,color=age))+
+  geom_point()
+```
+
+
+```{r }
+# Set color to brown by adding color="brown"
+ggplot(data=zam_merged3,
+       mapping = aes(x=ht,y=wt)) +
+  geom_point(color="brown")
+```
+
+
+```{r warning=FALSE}
+# Set size to 2 mm by ading `size = 2`
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="brown",size=2)
+```
+
+
+```{r}
+# Set opacity to 50% by adding `alpha = 0.5`
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="brown",size=2,alpha=0.5)
+```
+
+
+```{r}
+# Set shape to fillable circles by adding `shape = 24`
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(shape=24)
+
+```
+
+
+```{r}
+# Set outline color of the shapes by adding `color = blue`
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(shape=24,color="blue")
+```
+
+Now let’s fill in the points:
+
+```{r}
+# Set interior color of the shapes by adding `fill = "seagreen"`
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(shape=24,                    # set shapes to display
+             color="blue",                # set outline color
+             fill="seagreen"              # set fill color
+             )
+```
+
+We can improve the readability by increasing `size` and reducing
+`opcaity` with size and alpha, like we did before:
+
+```{r}
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(shape=24,                    # set shapes to display
+             color="blue",                # set outline color
+             fill="seagreen",             # set fill color
+             size=2,                      # set size (mm)
+             alpha=0.75                   # set level of opacity
+             )
+```
+
+### Adding a trend line
+
+
+```{r}
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point()+
+  geom_smooth()
+```
+
+
+Many other smoothing functions can also be used in geom_smooth()
+
+```{r}
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point()+
+  geom_smooth(method="glm")
+```
+
+Here is a plot we made earlier, but with nicer labels:
+
+```{r}
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(shape=24,                    # set shapes to display
+             color="blue",                # set outline color
+             fill="seagreen",             # set fill color
+             size=2,                      # set size (mm)
+             alpha=0.75                   # set level of opacity
+             )+
+  geom_smooth(method="glm",color="red")+
+  labs(x="Height (cm)",
+       y="Weight (kgs)",
+       title = "Height and weight distribution",
+       subtitle = "Adult measurements in Zambia")
+```
+
+### Storing plots
+
+
+```{r}
+# Define plot 
+wt_plot <- ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(shape=24,                    # set shapes to display
+             color="blue",                # set outline color
+             fill="seagreen",             # set fill color
+             size=2,                      # set size (mm)
+             alpha=0.75                   # set level of opacity
+             )+
+  geom_smooth(method="glm",color="red")+
+  labs(x="Height (cm)",
+       y="Weight (kgs)",
+       title = "Height and weight distribution",
+       subtitle = "Adult measurements in Zambia")
+
+# Print plot
+wt_plot
+
+```
+
+### Exporting plots
+```{r}
+ggsave(here("Output","weight_plot.png"),wt_plot)
+```
+
+### Complete themes
+
+```{r}
+ ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="blue",size=0.5,alpha=0.5)+
+    labs(title="Theme classic")+
+  theme_classic()
+
+ ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="blue",size=0.5,alpha=0.5)+
+    labs(title="Theme bw")+
+  theme_bw()
+ 
+  ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="blue",size=0.5,alpha=0.5)+
+    labs(title="Theme minimal")+
+  theme_minimal()
+  
+  ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="blue",size=0.5,alpha=0.5)+
+    labs(title="Theme gray")+
+  theme_gray()
+  
+```
+
+
+
+
+### Using **`facet_wrap()`**
+
+```{r message=FALSE, warning=FALSE}
+# A scatter plot with facets by sex 
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="brown")+
+  geom_smooth(method="glm")+
+  labs(x="Height (cm)",y="Weight (kgs)",
+       title = "Scatter plot of height and weight")+
+  facet_wrap(~sex)
+
+```
+
+```{r}
+# A scatter plot with facets by district 
+ggplot(data=zam_merged3,
+       mapping=aes(x=ht,y=wt))+
+  geom_point(color="brown")+
+  geom_smooth(method="glm")+
+  labs(x="Height (cm)",y="Weight (kgs)",
+       title = "Scatter plot of height and weight")+
+  facet_wrap(~district,nrow=2)
+```
+
+### Using **`facet_grid()`**
+
+## Plot continuous data
+
+
+### Histogram with **`geom_histogram()`**
+
+
+
+```{r ,message=T}
+# Simple histogram showing distribution of height
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_histogram()
+
+```
+
+
+```{r, message=TRUE}
+
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_histogram(color="white",fill="steelblue")+
+  labs(x="BMI (kg/m2)")
+```
+
+
+
+```{r}
+# A) Regular histogram
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_histogram(color="white",fill="steelblue")+
+  labs(title="A) Default histogram (30 bins)")
+
+# B) More bins
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_histogram(bins=50,color="white",fill="steelblue")+
+  labs(title="B) Histogram with 50 bins")
+
+# C) Fewer bins
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_histogram(bins=5,color="white",fill="steelblue")+
+  labs(title="C) Histogram with 5 bins")
+
+# C) More bins
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_histogram(binwidth = 1,color="white",fill="steelblue")+
+  labs(title="D) Histogram with binwidth of 1")
+
+```
+
+
+
+To get smoothed proportions, you can use geom_density():
+
+```{r}
+# Frequency with proportional axis, smoothed 
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_density()+
+  labs(title="Proportional density")
+```
+
+```{r}
+# Stacked frequency with proportion axis, smoothed
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi,fill = sex))+
+  geom_density(alpha=0.2,position = "stack")+
+  labs(title="Proportional density")
+```
+
+### Box plot
+
+A boxplot allows us to visualize
+the **distribution** of **numeric** variables.
+
+![](images/clipboard-2329769433.png)
+
+```{r}
+# Box plot showing distribution of weight (on x-axis) 
+ggplot(data=zam_merged3,
+       mapping = aes(x=bmi))+
+  geom_boxplot()
+
+
+```
+
+```{r}
+# Box plot showing distribution of weight (on y-axis) 
+ggplot(data=zam_merged3,
+       mapping = aes(y=bmi))+
+  geom_boxplot()
+```
+
+
+
+```{r}
+# Box plot by gender
+ggplot(data=zam_merged3,
+       mapping = aes(x=sex,y=bmi))+
+  geom_boxplot()
+
+```
+
+
+```{r}
+# Box plot by gender
+ggplot(data=zam_merged3,
+       mapping = aes(x=sex,y=bmi,fill=sex))+
+  geom_boxplot()
+```
+
+We can also add the color and alpha aesthetics to change outline color
+and transparency.
+
+```{r}
+# Box plot by gender
+ggplot(data=zam_merged3,
+       mapping = aes(x=sex,y=bmi,fill=sex,color=sex))+
+  geom_boxplot(alpha=0.6)
+```
+
+
+```{r}
+# Add a marker to show the mean 
+ggplot(data=zam_merged3,
+       mapping = aes(x=sex,y=bmi,fill=sex,color=sex))+
+  geom_boxplot(alpha=0.6)+
+  stat_summary(fun="mean",
+               geom="point",
+               size=3,
+               shape=23,
+               fill="white")
+```
+
+
+
+Use of `facet_wrap()` resurfaces
+
+```{r}
+# BMI by gender per district 
+ggplot(data=zam_merged3,
+       mapping = aes(y=bmi,x=sex,fill = sex,color=sex))+
+  geom_boxplot(alpha=0.5)+
+  theme_bw()+
+  theme( axis.text.x = element_blank())+
+  facet_wrap(~district,nrow=1)
+```
+
+Practical example:
+
+```{r}
+# Box plot by district
+ggplot(data=zam_merged3,
+       mapping = aes(x=district,y=bmi,fill = district,color=district))+
+  geom_boxplot(alpha=0.6)+
+  theme(legend.position = "none")
+```
+
+```{r}
+# Box plot by district
+ggplot(data=zam_merged3,
+       aes(x=reorder(district,bmi,na.rm=T),
+                     y=bmi,
+                     fill = district,
+                     color=district))+
+  geom_boxplot(alpha=0.6)
+```
+
+### **Violin, and jitter**
+
+
+
+```{r}
+# A) Jitter plot by group
+ggplot(data=zam_merged3,
+       mapping = aes(y=bmi,x=sex,color = sex))+
+  geom_jitter(size=0.5)+
+  labs(title="Jitter plot by gender")
+
+# B) Violin plot by group
+ggplot(data=zam_merged3,
+       mapping = aes(y=bmi,x=sex,fill = sex))+
+  geom_violin()+
+  labs(title="Violin plot by gender")
+
+```
+
+## Plot categorical data
+
+
+```{r}
+class(zam_merged3$district)
+tabyl(zam_merged3$district)
+```
+
+We can convert it to factors
+
+```{r}
+zam_merged3 <- zam_merged3 %>% 
+  mutate(district=factor(district))
+class(zam_merged3$district)
+levels(zam_merged3$district)
+
+```
+
+```{r}
+# Use geom_bar to plot a barchart
+ggplot(data=zam_merged3,
+       aes(x=district)) +
+  geom_bar()
+```
+
+
+```{r}
+# Show proportion on y-axis 
+ggplot(data=zam_merged3,
+       aes(x=district,y=..prop..,group = 1)
+       )+
+  geom_bar()
+
+# Use after_stat() function
+ggplot(data=zam_merged3,
+       aes(x=district,
+           y=after_stat(count/sum(count)),
+           group=1))+
+  geom_bar()
+
+
+```
+
+You can color a bar chart using either the color aesthetic, or more
+usefully, fill:
+
+```{r}
+# Add colors
+ggplot(data=zam_merged3,
+       aes(x=district,color=district,fill=district)) +
+  geom_bar()
+```
+
+-   You can create stacked bars by adding a `fill =` column assignment
+    within `mapping = aes()`
+
+
+```{r}
+ggplot(data=zam_merged3 %>% drop_na(hivrescat),
+       aes(x=district,fill=hivrescat))+
+  geom_bar(width=0.7)+
+  labs(title = "Number of HIV cases by district")
+  
+```
+
+
+
+```{r}
+# Stacked bar chart using position==identity
+ggplot(data=zam_merged3 %>% drop_na(hivrescat),
+       aes(x=district,fill=hivrescat))+
+  geom_bar(position="identity",alpha=0.5)+
+  labs(title = "HIV Cases by district")
+
+# Stacked bar chart using position==identity
+ggplot(data=zam_merged3 %>% drop_na(hivrescat),
+       aes(x=district,color=hivrescat))+
+  geom_bar(position="identity",fill=NA)+
+  labs(title = "HIV Cases by district")
+```
+
+-   position = "fill" works like stacking, but makes each set of stacked
+    bars the same height. This makes it easier to compare proportions
+    across groups:
+
+```{r}
+# Stacked bar chart using position="fill"
+ggplot(data=zam_merged3 %>% drop_na(hivrescat),
+       aes(x=district,fill=hivrescat))+
+  geom_bar(position="fill")+
+  labs(title = "Proportion of HIV cases per district")
+```
+
+-   position = "dodge" places overlapping objects directly beside one
+    another. This makes it easier to compare individual values:
+
+```{r}
+# Stacked bar charts with position=dodge
+ggplot(data=zam_merged3 %>% drop_na(hivrescat),
+       aes(x=district,fill=hivrescat))+
+  geom_bar(position="dodge")
+```
+
+### **`geom_col()`**
+
+
+```{r}
+df_hiv <- zam_merged3 %>% 
+  drop_na(hivrescat) %>% 
+  count(hivrescat) %>%     # Get counts by HIV status
+  mutate(perc=n/sum(n)*100) # Calculate proportions of participants
+
+df_hiv
+
+```
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")+
+  theme_bw()+
+  labs(subtitle="Distribution of HIV Positive and Negative cases")
+```
+
+
+
+
+### Changing the Orientation of the Bar Chart
+
+
+
+```{r}
+ggplot(df_comb,
+       aes(x=perc,y=district,fill=hivrescat))+
+  geom_col()+
+  theme_bw()+
+  theme(
+    legend.position = "bottom",
+    legend.title = element_blank()
+  )
+```
+
+### Add labels to the bar charts using geom_text()
+
+```{r}
+df_hiv <- zam_merged3 %>% 
+  drop_na(hivrescat) %>% 
+  count(hivrescat) %>% 
+  mutate(perc=round(n/sum(n)*100,1))
+
+df_hiv
+```
+
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")+
+  geom_text(aes(label=perc))
+```
+
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")+
+  geom_text(aes(label=perc),nudge_y=3,size=4)
+```
+
+Note that the value of nudge_y is in the same units as the y-axis.
+
+Let’s try nudging the text down by setting nudge_y to a negative value:
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")+
+  geom_text(aes(label=perc),nudge_y=-3,size=4)
+```
+
+If we made a horizontal bar plot, we would need to nudge the text to the
+right or left using the `nudge_x` argument instead of `nudge_y`:
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=perc,y=hivrescat))+
+  geom_col(fill="steelblue")+
+  geom_text(aes(label=perc),nudge_x=4,size=4)
+```
+
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")+
+  geom_label(aes(label=perc),nudge_y=-4)
+```
+
+
+
+```{r}
+# Use geom_col()
+ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")+
+  geom_label(aes(label=perc),nudge_y=-4,
+             fill="royalblue4",color="white")
+```
+
+### **The `vjust` and `hjust` arguments**
+
+```{r}
+# Use geom_col()
+hbar <- ggplot(data=df_hiv,
+       aes(x=perc,y=hivrescat))+
+  geom_col(fill="steelblue")
+
+#Adjust hjust=0
+hbar + geom_text(aes(label=perc),hjust=0)
+
+#Adjust hjust=0.5
+hbar + geom_text(aes(label=perc),hjust=0.5)
+
+#Adjust hjust=1
+hbar + geom_text(aes(label=perc),hjust=1)
+
+#Adjust hjust=1
+hbar + geom_text(aes(label=perc),hjust=1.5)
+```
+
+### **Understanding `vjust(vertical justification)`**
+
+
+    
+```{r}
+vbar <- ggplot(data=df_hiv,
+       aes(x=hivrescat,y=perc))+
+  geom_col(fill="steelblue")
+
+#Adjust vjust=0
+vbar + geom_text(aes(label=perc),vjust=0)
+
+#Adjust vjust=0.5
+vbar + geom_text(aes(label=perc),vjust=0.5)
+
+#Adjust vjust=1
+vbar + geom_text(aes(label=perc),vjust=1)
+
+#Adjust vjust=1
+vbar + geom_text(aes(label=perc),vjust=1.5)
+
+```
+### Labelling stacked bar plots 
+
+```{r}
+df_comb <- zam_merged3 %>% 
+  drop_na(hivrescat) %>% 
+  count(district,hivrescat) %>% #Get counts by district and hivstatus
+  group_by(district) %>% #Group so proportions are calculated within district
+  mutate(perc=round(n/sum(n)*100,1)) # Calculate proportions of district total
+
+
+
+# Labelled stacked bar plot
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col()+
+  theme_bw()+
+  geom_text(aes(label=perc))
+```
+Oops, the labels are not in the right place! They don’t align with the height of the bars in our plot.
+
+The issue is that `geom_text()` does not stack positions by default like `geom_col()`. We must explicitly set `position = "stack" in geom_text()`:
+
+```{r}
+# Labelled stacked bar plot
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col()+
+  theme_bw()+
+  geom_text(aes(label=perc),position = "stack")
+```
+Great!
+
+To vertically align the text inside the bars, we can add vjust to geom_text():
+
+```{r}
+# Labelled stacked bar plot
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col()+
+  theme_bw()+
+  geom_text(aes(label=perc),position = "stack",vjust=1.5)
+```
+This works well, the labels are now inside the bars, and setting `vjust = 1.5` adds an extra 50% of label height as padding between the label and the top of the bar.
+
+But what if we want to center the labels vertically within each bar segment? To do this, we switch from `position = "stack"` to the more customizable `position_stack()` function, and set `vjust = 0.5` within position_stack():
+
+```{r}
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col()+
+  theme_bw()+
+  geom_text(aes(label=perc),
+            position = position_stack(vjust=0.5),color="white")
+```
+This label placement is especially nice for horizontal bar plots. Below we flip the axes of our plot using coord_flip() to create a horizontal bar plot, and add some extra aesthetic modifications to make the plot more readable:
+
+```{r}
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col()+
+  theme_bw()+
+  geom_text(aes(label=perc),
+            position = position_stack(vjust=0.5),
+            color="white")+
+  coord_flip()
+```
+
+### Labeling dodged bar plots
+
+```{r}
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col(position = "dodge")+
+  geom_text(aes(label=perc))
+```
+
+Oops, that’s not quite right! The labels are vertically centered in a straight line, and they’re not aligned with the bars. Let’s take a look at how we can fix that.
+
+Just as with our stacked bar chart in the previous section, we need to add the position adjustment to geom_text(). This time we’re going to specify position = position_dodge().
+
+
+```{r}
+ggplot(df_comb,
+       aes(x=district,y=perc,fill=hivrescat))+
+  geom_col(position = "dodge")+
+  geom_text(aes(label=perc),
+            position = position_dodge(width=0.9),
+            vjust=-0.5,
+            size=3)
+```
+
+```{r,message=TRUE}
+
+theme_set(theme_minimal())
+p <- ggplot(zam_merged3,
+       aes(x=age))+
+  geom_histogram(bins = 50,
+                 color="white",
+                 fill="lightblue",
+                 boundary=15,
+                 aes(y=after_stat(density)))+
+  geom_density(
+    color="indianred2",
+    linewidth=1,
+    bw=3
+  )+
+  scale_x_continuous(
+    limits=c(15,NA),
+    breaks = scales::pretty_breaks(n=12)
+  )
+
+
+p+geom_vline(aes(xintercept=mean(age)),
+             linewidth=1,linetype="dotted",color="brown")+
+  geom_vline(aes(xintercept = median(age)),
+             linewidth=1,linetype="dotted",color="blue")
+
+
+```
+
