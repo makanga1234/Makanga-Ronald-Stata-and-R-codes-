@@ -1,0 +1,709 @@
+---
+title: "Automated Script for survey progress reports"
+author: "Makanga Ronald"
+date: "`r Sys.Date()`"
+output: 
+  rmdformats::readthedown
+#output: 
+#  prettydoc::html_pretty:
+ #  toc: true 
+ #  toc_depth: 3 
+---
+
+\newpage 
+
+
+
+
+```{r echo=FALSE}
+pacman::p_load(DT,tidyverse,ruODK,lubridate,rio,janitor,prettydoc,flextable,ggpubr,here,grid,gridExtra)
+```
+
+
+
+# Performance indicators
+
+## Import medical forms from ODK Central Server
+```{r include=FALSE}
+#Set environment variables
+Sys.setenv(ODKC_TEST_SVC = "xxxxx")
+Sys.setenv(ODKC_TEST_UN = "xxxxxx")
+Sys.setenv(ODKC_TEST_PW = "xxxxx")
+
+# Load ruODK package
+# Set up ODK connection
+ruODK::ru_setup(
+  svc = Sys.getenv("ODKC_TEST_SVC"),
+  un = Sys.getenv("ODKC_TEST_UN"),
+  pw = Sys.getenv("ODKC_TEST_PW"),
+  tz = "Australia/Perth",
+  verbose = TRUE
+)
+
+# File attachment download location
+loc <- fs::path("media")
+
+
+R29AMED <- ruODK::odata_submission_get(
+  table = fq_svc$name[1], 
+  local_dir = loc,
+  wkt=TRUE,
+  names_sep = NULL)
+
+# Find total submissions
+n <- as.numeric(unlist(count(R29AMED)))
+
+```
+
+## Total number of interviews
+```{r echo=FALSE}
+
+paste("Total submission is:", n)
+
+```
+
+## Interviewer performance by week 
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+DT::datatable(R29AMED)
+names(R29AMED)
+```
+
+
+```{r include=FALSE}
+export(R29AMED,here("Data","R29AMED.RData"))
+```
+
+
+```{r echo=FALSE}
+#Remove duplicates by idno 
+R29AMED2 <- R29AMED[!duplicated(R29AMED$idno),]
+#Remove duplicates on specific column 
+R29AMED3 <- R29AMED %>% distinct(idno,.keep_all = TRUE)
+```
+
+
+## Compute duration of interviews by enumerator and export in template 
+```{r eval=FALSE, include=FALSE}
+library(readxl)
+library(dplyr)
+library(lubridate)
+library(stringr)
+library(writexl)
+
+
+time <- R29AMED3 %>%
+  select(
+    intcode,
+    intdate,
+    inttime
+  )
+
+# Calculate time between consecutive interviews
+interview_gaps <- time %>%
+  mutate(
+    interview_date = as.Date(intdate),
+
+    # Extract HH:MM:SS from values such as 16:01:00.000+03:00
+    interview_time = str_sub(inttime, 1, 8),
+
+    interview_datetime = ymd_hms(
+      paste(interview_date, interview_time),
+      tz = "Africa/Kampala"
+    )
+  ) %>%
+  arrange(intcode, interview_date, interview_datetime) %>%
+  group_by(intcode, interview_date) %>%
+  mutate(
+    interview_order = row_number(),
+    previous_interview = lag(interview_datetime),
+    gap_minutes = as.numeric(
+      difftime(
+        interview_datetime,
+        previous_interview,
+        units = "mins"
+      )
+    ),
+    gap_hours = gap_minutes / 60,
+    gap_flag = case_when(
+      is.na(gap_minutes) ~ "First interview",
+      gap_minutes < 10 ~ "Check: less than 10 minutes",
+      gap_minutes > 60 ~ "Check: more than 60 minutes",
+      TRUE ~ "Expected interval"
+    )
+  ) %>%
+  ungroup()
+
+
+```
+
+
+```{r eval=FALSE, include=FALSE}
+library(here)
+daily_summary <- interview_gaps %>%
+  group_by(interview_date, intcode) %>%
+  summarise(
+    number_interviews = n(),
+    first_interview = format(min(interview_datetime), "%H:%M"),
+    last_interview = format(max(interview_datetime), "%H:%M"),
+    median_gap_minutes = median(gap_minutes, na.rm = TRUE),
+    mean_gap_minutes = mean(gap_minutes, na.rm = TRUE),
+    minimum_gap_minutes = min(gap_minutes, na.rm = TRUE),
+    maximum_gap_minutes = max(gap_minutes, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    across(
+      c(median_gap_minutes, mean_gap_minutes,
+        minimum_gap_minutes, maximum_gap_minutes),
+      ~ ifelse(is.infinite(.x) | is.nan(.x), NA, round(.x, 1))
+    )
+  )
+
+export(daily_summary,here("Data","Daily_summary.xlsx"))
+
+```
+
+
+## Produce tables showing interviews per enumerator in the last 10 days 
+```{r echo=FALSE}
+fw <- R29AMED3 %>% 
+  mutate(intdate = as_date(intdate)) %>% 
+  select(intdate, intcode) %>% 
+  filter(intdate >= Sys.Date() - days(10),
+         intdate <= Sys.Date())
+
+# Creating the contingency table
+tab1 <- xtabs(~intdate + intcode, data=fw)
+
+# Converting the table to a matrix
+matrix_tab1 <- as.data.frame.matrix(tab1)
+# Adding the date column
+matrix_tab1$intdate <- rownames(matrix_tab1)
+# Resetting the row names
+rownames(matrix_tab1) <- NULL
+# Rearranging the columns to have intdate as the first column
+df_tab1 <- matrix_tab1[, c("intdate", setdiff(names(matrix_tab1), "intdate"))]
+
+
+
+df_tab1$RTotal <- rowSums(df_tab1[,2:5])
+
+
+gh1 <- ggtexttable(df_tab1,rows=NULL,theme = ttheme("mBlue"))
+
+gh2 <- ggplot(df_tab1,aes(x=intdate,y=RTotal,group=1))+
+  geom_line(col="Blue")+
+  geom_point(col="Blue")+
+  xlab("Interview date")+
+  ylab("Interviews per day")+
+  theme_minimal()
+
+#Arrange the plots on the same page 
+ggarrange(gh1,gh2,ncol=1,nrow=2,heights = c(2,1))
+
+```
+
+
+## Produced updated Interviews per village table and bar graph
+
+```{r echo=FALSE, message=TRUE, warning=TRUE}
+# Summary number of interviews per village in the medical survey
+table1 <- R29AMED2 %>% 
+  filter(!is.na(vno)) %>%
+  group_by(vno) %>% 
+  summarise(n=n()) %>% rename(vno=vno)
+
+
+#Import Census data in excel: 
+R32CENS <- import(here("Data","R32CENS.dta"))
+
+# Label villages in the census file
+R32CENS <- within(R32CENS,
+                 {vno <- factor(vno,levels=c(1,2,3,4,5,51),
+           labels = c("Kasuula A","Kasuula B", "Kiwunga","Misenyi","Kigasa C","Maguluka")
+                  )}) 
+
+# Import Household data 
+R32HSE <- import(here("Data","R32HSE.dta"))
+
+R32HSE <- R32HSE %>% 
+  filter(cons==1)
+
+R32HSE <- within(R32HSE,
+                 {vno <- factor(vno,levels=c(1,2,3,4,5,51),
+           labels = c("Kasuula A","Kasuula B", "Kiwunga","Misenyi","Kigasa C","Maguluka")
+                  )}) 
+hh_data <- R32HSE %>% 
+  arrange(vno,hno) %>% 
+  filter(vno=="Kasuula A") %>% 
+  select(vno,hno,hname)
+
+export(hh_data,here("Data","HHeadlist.xlsx"))
+
+
+# Label villages in the census file
+#R32CENS <- within(R32CENS,
+  #                {vno <- factor(vno,levels=c(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,
+   #                                           22,23,24,51),
+  #          labels = c("Kasuula A","Kasuula B","Kiwunga","Misenyi","Kigasa C","Kyamulibwa A","Kawunga","Kampuuki","Bulwadda","Kisagazi","Kalama","Kabulala A","Kabulala B","Kitemi","Lusozi","Bunoga","Kyamulibwa B","Nakaseeta","Naluunya", "Busoga","Ssebijja","Buwemba",
+                   #    "Butiti","Butawaata","Maguluka")
+                  # )})
+
+# Filter individuals aged 15 years or older 
+table2 <- R32CENS %>% filter(agec>=15) %>% group_by(vno) %>% summarise(n=n()) 
+
+
+# Merge tables and add_row column 
+table3 <- merge(table1,table2,by="vno") %>% 
+  add_row(n.x = sum(.$n.x), n.y = sum(.$n.y), vno = "Total")
+
+table4 <- table3 %>% mutate(per=(n.x/n.y)*100) %>% 
+          mutate(Percent=paste0(round(per,0),"%")) %>% 
+          rename(surveyed=n.x,eligible=n.y,Coverage=Percent) 
+
+table5 <- table4 %>% select(vno,surveyed,eligible,Coverage)
+
+table4 <- table4 %>% 
+  mutate(vno=fct_relevel(vno,"Maguluka",after=4))
+
+table6 <- ggtexttable(table5,rows=NULL,theme = ttheme("mBlue"))
+
+
+# === TABLE DISPLAY === (Keep these for future use)
+#small_theme <- ttheme("mBlue", base_size = 7)  # smaller font for readability
+#table_plot <- ggtexttable(table5, rows = NULL, theme = small_theme)
+
+
+# Graphical display- Bar plot 
+# Assuming 'table4' is your data frame and it has columns 'vno', 'per', and 'Coverage'
+table7 <- table4 %>% filter(!vno %in% c("Total"))
+
+bplot <- ggplot(table7, aes(vno, per, fill = vno)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Coverage), position = position_stack(vjust = 1.05),
+            size=2.0,hjust=0.4) +
+  ggtitle("Coverage per village")+
+  theme_classic()+
+  theme(axis.text.x=element_text(angle = 90))
+
+
+
+table6
+bplot
+#Arrange the plots on the same page 
+#ggarrange(table6,bplot,ncol=1,nrow=2,widths = c(2,2),
+       #   heights = c(2,1))
+
+# Display bar graph 
+#bplot 
+
+
+```
+
+
+## Produce list of participants in Census but not in survey 
+
+```{r echo=FALSE,warning=FALSE}
+# Produce list of those participated in Census but not in survey in Village 1 
+# Filter only Kasuula A participants in Census
+
+
+R32CENS_sub <- R32CENS %>% 
+  filter(vno=="Kigasa C" & agec>=15)
+
+# Filter only Kasuula A participants in Survey 
+R29AMED_sub <- R29AMED2 %>% 
+  filter(vno=="Kigasa C" & age>=15) %>% 
+  rename(idno=idno) %>% 
+  mutate(idno=as.numeric(idno))
+
+
+# Use anti_join
+Mismatch_data <- anti_join(R32CENS_sub,R29AMED_sub,by="idno") %>% 
+  select(idno,vno,hno,namec,sex,agec) %>% 
+  arrange(vno,hno)
+
+export(Mismatch_data,here("Data","Missing_survey5.xlsx"))
+
+
+
+
+```
+
+
+
+## Participation in current survey by Age group 
+
+```{r echo=FALSE}
+# Create age group 
+R29AMED2 <-  R29AMED2 %>% 
+  mutate(agegroup=case_when(
+    age<=24 ~ "15-24",
+    age>=25 & age<=35 ~ "25-35 ",
+    age>=36 & age<=45 ~ "36-45 ",
+    age>=46 & age<=60 ~ "46-60",
+    age>=61 ~ ">60",
+    TRUE ~ "NA_character_"
+  ))
+
+R29AMED2 <- R29AMED2 %>% 
+  mutate(agegroup=fct_relevel(agegroup,"15-24","25-35 ","36-45 ","46-60",">60"))
+
+R29AMED2 %>% 
+  tabyl(vno,agegroup) %>%                  # Cross-tabulate counts
+  adorn_totals(where="both") %>%                # Add a total row 
+  adorn_percentages(denominator = "row") %>%   # Convert to proportions 
+  adorn_pct_formatting() %>%                   # Convert to percentages
+  adorn_ns(position="front") %>%              # Display as: count (percent)
+  adorn_title(row_name = "Village",
+              col_name = "Age category",
+              placement = "combined")    %>%        # Convert to pretty image
+  flextable::flextable() %>% 
+  flextable::autofit() #%>% 
+  #flextable::save_as_docx(path=here("Output","Crosstabulation.docx"))
+
+  
+```
+
+## Participation in current survey by sex 
+
+```{r echo=FALSE}
+R29AMED2 %>% 
+  tabyl(vno,sex) %>%                 
+  adorn_totals(where="col") %>%                
+  adorn_percentages(denominator = "row") %>%     
+  adorn_pct_formatting() %>%                    
+  adorn_ns(position="front") %>%              
+  adorn_title(row_name = "Village",
+              col_name = "Sex",
+              placement = "combined")    %>%       
+  flextable::flextable() %>% 
+  flextable::autofit() 
+
+```
+
+
+
+
+## Non-Participation in current survey by Age group
+
+```{r echo=FALSE}
+# Select villages
+villages <- c(
+  "Kasuula A",
+  "Kasuula B",
+  "Kiwunga",
+  "Misenyi",
+  "Kigasa C",
+  "Maguluka"
+)
+
+# Filter dataset
+R32CENSR <- R32CENS %>%
+  filter(vno %in% villages & agec>=15) %>% 
+  select(idno,vno,sex,agec,namec)
+
+R29AMED2 <- R29AMED2 %>% 
+  mutate(idno=as.numeric(idno))
+
+# Filter out those that didnot participate 
+nonpatdf <- anti_join(R32CENSR,R29AMED2,by="idno")
+
+# Create age group 
+nonpatdf <-  nonpatdf %>% 
+  mutate(agegroup=case_when(
+    agec<=24 ~ "15-24",
+    agec>=25 & agec<=35 ~ "25-35 ",
+    agec>=36 & agec<=45 ~ "36-45 ",
+    agec>=46 & agec<=60 ~ "46-60",
+    agec>=61 ~ ">60",
+    TRUE ~ "NA_character_"
+  ))
+
+nonpatdf <- nonpatdf %>% 
+  mutate(agegroup=fct_relevel(agegroup,"15-24","25-35 ","36-45 ","46-60",">60"),sex=factor(sex,levels = c(1,2),labels=c("Male","Female")))
+
+nonpatdf %>% 
+  tabyl(vno,agegroup) %>%                 
+  adorn_totals(where="col") %>%                
+  adorn_percentages(denominator = "row") %>%     
+  adorn_pct_formatting() %>%                    
+  adorn_ns(position="front") %>%              
+  adorn_title(row_name = "Village",
+              col_name = "Age category",
+              placement = "combined")    %>%       
+  flextable::flextable() %>% 
+  flextable::autofit() 
+
+
+```
+
+## Non-Participation in current survey by sex
+
+```{r echo=FALSE}
+nonpatdf %>% 
+  tabyl(vno,sex) %>%                 
+  adorn_totals(where="col") %>%                
+  adorn_percentages(denominator = "row") %>%     
+  adorn_pct_formatting() %>%                    
+  adorn_ns(position="front") %>%              
+  adorn_title(row_name = "Village",
+              col_name = "Sex",
+              placement = "combined")    %>%       
+  flextable::flextable() %>% 
+  flextable::autofit() 
+
+```
+
+
+
+## Import lab data and compare it with medical survey data
+```{r include=FALSE}
+
+# Import Medical Survey lab forms
+#Set environment variables
+Sys.setenv(ODKC_TEST_SVC = "xxxxxx")
+Sys.setenv(ODKC_TEST_UN = "xxxxxxx")
+Sys.setenv(ODKC_TEST_PW = "xxxxxxxx")
+
+# Load ruODK package
+# Set up ODK connection
+ruODK::ru_setup(
+  svc = Sys.getenv("ODKC_TEST_SVC"),
+  un = Sys.getenv("ODKC_TEST_UN"),
+  pw = Sys.getenv("ODKC_TEST_PW"),
+  tz = "Australia/Perth",
+  verbose = TRUE
+)
+
+# File attachment download location
+loc <- fs::path("media")
+
+
+R29AMEDLAB <- ruODK::odata_submission_get(
+  table = fq_svc$name[1], 
+  local_dir = loc,
+  wkt=TRUE,
+  names_sep = NULL)
+
+# Find total submissions
+n <- as.numeric(unlist(count(R29AMEDLAB)))
+
+export(R29AMEDLAB,here("Data","R29AMEDLAB.RData"))
+```
+
+
+```{r include=FALSE}
+#Missing in medical lab  but in medical survey 
+mis_survey <- anti_join(R29AMED3,R29AMEDLAB,by="idno")
+
+#Missing in medical survey but in survey lab 
+mis_lab <- anti_join(R29AMEDLAB,R29AMED3,by="idno")%>% 
+  mutate(intdate=as.Date(intdate2))
+
+miss_lab <- mis_lab %>% 
+  select(idno,namec,intdate,vno,hno,sex,age) 
+
+miss_lab
+export(miss_lab,here("Data","Missing_survey.xlsx"))
+  
+
+```
+
+
+
+## Round 28 Medical Survey Performance in Village
+
+
+```{r echo=FALSE}
+
+# Survey coverage by village
+maguluka <- data.frame(
+  vno = c(
+    "Bulwadda", "Bunoga", "Busoga", "Butawaata", "Butiti",
+    "Buwemba", "Kabulala A", "Kabulala B", "Kalama", "Kampuuki",
+    "Kasuula A", "Kasuula B", "Kawunga", "Kigasa C", "Kisagazi",
+    "Kitemi", "Ki wunga", "Kyamuliibwa A", "Kyamuliibwa B",
+    "Lusozi", "Maguluka", "Misenyi", "Nakaseeta", "Naluunya",
+    "Ssebijja", "Total"
+  ),
+
+  surveyed = c(
+    371, 305, 396, 226, 305,
+    230, 399, 211, 314, 221,
+    288, 118, 262, 363, 219,
+    275, 370, 563, 761,
+    347, 366, 296, 258, 332,
+    359, 8155
+  ),
+
+  eligible = c(
+    549, 411, 551, 401, 444,
+    317, 527, 262, 435, 319,
+    410, 162, 397, 477, 302,
+    369, 501, 884, 1158,
+    486, 548, 366, 384, 459,
+    630, 11749
+  ),
+
+  Coverage = c(
+    "68%", "74%", "72%", "56%", "69%",
+    "73%", "76%", "81%", "72%", "69%",
+    "70%", "73%", "66%", "76%", "73%",
+    "75%", "74%", "64%", "66%",
+    "71%", "67%", "81%", "67%", "72%",
+    "57%", "69%"
+  )
+)
+
+# ---------------------------------------------------------
+# Split the table into two halves
+# ---------------------------------------------------------
+
+half <- ceiling(nrow(maguluka) / 2)
+
+table_part1 <- maguluka[1:half, , drop = FALSE]
+table_part2 <- maguluka[(half + 1):nrow(maguluka), , drop = FALSE]
+
+
+# ---------------------------------------------------------
+# Define table theme
+# ---------------------------------------------------------
+
+small_theme <- ttheme(
+  "mBlue",
+  base_size = 8,
+  padding = unit(c(2, 2), "mm"),
+  colnames.style = list(
+    face = "bold",
+    fontsize = 8
+  )
+)
+
+
+# ---------------------------------------------------------
+# Create the two table objects
+# ---------------------------------------------------------
+
+table_plot1 <- ggtexttable(
+  table_part1,
+  rows = NULL,
+  theme = small_theme
+)
+
+table_plot2 <- ggtexttable(
+  table_part2,
+  rows = NULL,
+  theme = small_theme
+)
+
+
+# ---------------------------------------------------------
+# Arrange the two tables side-by-side
+# ---------------------------------------------------------
+
+grid.arrange(
+  textGrob(
+    "Survey Coverage by Village",
+    gp = gpar(
+      fontsize = 10,
+      fontface = "bold"
+    )
+  ),
+
+  arrangeGrob(
+    table_plot1,
+    table_plot2,
+    ncol = 2
+  ),
+
+  nrow = 2,
+  heights = c(0.5, 14)
+)
+```
+
+
+## Import Cousellor form and produce update of patients due for viral load results 
+
+```{r include=FALSE}
+
+# Import Medical Counsellor's forms
+#Set environment variables
+Sys.setenv(ODKC_TEST_SVC = "xxxxx")
+Sys.setenv(ODKC_TEST_UN = "xxxxx")
+Sys.setenv(ODKC_TEST_PW = "xxxxx")
+
+# Load ruODK package
+# Set up ODK connection
+ruODK::ru_setup(
+  svc = Sys.getenv("ODKC_TEST_SVC"),
+  un = Sys.getenv("ODKC_TEST_UN"),
+  pw = Sys.getenv("ODKC_TEST_PW"),
+  tz = "Australia/Perth",
+  verbose = TRUE
+)
+
+# File attachment download location
+loc <- fs::path("media")
+
+
+R29CONSL <- ruODK::odata_submission_get(
+  table = fq_svc$name[1], 
+  local_dir = loc,
+  wkt=TRUE,
+  names_sep = NULL)
+
+# Find total submissions
+n <- as.numeric(unlist(count(R29CONSL)))
+
+export(R29CONSL,here("Data","R29CONSL.RData"))
+
+R29CONSL_fn <- R29CONSL %>% 
+  distinct(idno,.keep_all = T)
+
+# List of individuals due for viral load results 
+R29CONSL_fn <- R29CONSL_fn %>%
+  mutate(
+    hcart = factor(
+      hcart,
+      levels = 1:9,
+      labels = c(
+        "MRC Research Clinic",
+        "Kyamulibwa HC III (Munene)",
+        "Kyamulibwa HC IV (Musanya)",
+        "Kasambya HC",
+        "Villa Maria Hospital",
+        "Kalungu HC IV",
+        "Uganda Cares (Masaka Hospital)",
+        "Uganda Cares (Lukaya)",
+        "Other, specify"
+      )
+    )
+  )
+
+vload_list <- R29CONSL_fn %>% 
+  filter(art==1) %>% 
+  arrange(hcart,hcart_other) %>% 
+  select(idno,intdate,namec,sex,age,vno,hno,hcart,hcart_other)
+
+export(vload_list,here("Data","Viral_load.xlsx"))
+
+#Missing in cousellor database  but in medical survey 
+mis_couns <- anti_join(R29AMED3,R29CONSL_fn,by="idno")
+
+mis_couns_fn <- mis_couns %>% 
+  arrange(intdate,vno,hno) %>% 
+  select(idno,intdate,vno,hno,namec,sex,age)
+
+# Export file 
+export(mis_couns_fn,here("Data","Backlog_for_entry.xlsx"))
+```
+
+
+
+
+
+
+
+
